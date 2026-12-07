@@ -50,6 +50,7 @@ struct ModelsView: View {
 
                 modelCard(option: .gigaAMV3Russian)
                 modelCard(option: .gigaAMV4)
+                modelCard(option: .gigaAMMultilingualV2)
                 modelCard(option: .parakeetMultilingual, logo: "nvidia-logo")
                 modelCard(option: .nemotron35Multilingual, logo: "nvidia-logo")
 
@@ -269,6 +270,15 @@ struct ModelsView: View {
             get: { appState.config.resolvedNemotron35Language },
             set: { language in
                 Task { await controller.setNemotron35Language(language) }
+            }
+        )
+    }
+
+    private var gigaAMMultilingualLanguageSelection: Binding<GigaAMMultilingualLanguage> {
+        Binding(
+            get: { appState.config.resolvedGigaAMMultilingualLanguage },
+            set: { language in
+                Task { await controller.setGigaAMMultilingualLanguage(language) }
             }
         )
     }
@@ -695,6 +705,24 @@ struct ModelsView: View {
                     .foregroundStyle(GuesliTheme.textTertiary)
             }
 
+            if option.backend == BackendOption.gigaAMMultilingualV2.backend {
+                HStack(alignment: .center, spacing: GuesliTheme.spacing12) {
+                    Text("Language")
+                        .font(GuesliTheme.caption())
+                        .foregroundStyle(GuesliTheme.textTertiary)
+                        .frame(width: 64, alignment: .leading)
+
+                    Picker("", selection: gigaAMMultilingualLanguageSelection) {
+                        ForEach(GigaAMMultilingualLanguage.allCases, id: \.self) { language in
+                            Text(language.label).tag(language)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: 220, alignment: .leading)
+                }
+            }
+
             // Progress bar when downloading
             if isDownloading {
                 VStack(alignment: .leading, spacing: 4) {
@@ -1083,7 +1111,9 @@ struct ModelsView: View {
         case "gigaam_v3":
             try ONNXGigaAMModelStore.deleteModelFiles(fileManager: fm)
         case "gigaam_v4":
-            try ONNXGigaAMV4ModelStore.deleteModelFiles(fileManager: fm)
+            try ONNXGigaAMRNNTModelStore.v4.deleteModelFiles(fileManager: fm)
+        case "gigaam_multilingual_v2":
+            try ONNXGigaAMRNNTModelStore.multilingualV2.deleteModelFiles(fileManager: fm)
         default:
             break
         }
@@ -1155,7 +1185,9 @@ struct ModelsView: View {
         case "gigaam_v3":
             return ONNXGigaAMModelStore.isAvailableLocally()
         case "gigaam_v4":
-            return ONNXGigaAMV4ModelStore.isAvailableLocally()
+            return ONNXGigaAMRNNTModelStore.v4.isAvailableLocally()
+        case "gigaam_multilingual_v2":
+            return ONNXGigaAMRNNTModelStore.multilingualV2.isAvailableLocally()
         default:
             return false
         }

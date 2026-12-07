@@ -168,11 +168,30 @@ std::string normalize_text(std::string value) {
   return compact;
 }
 
+// Language slots arrive as "1,2"; GigaAM Multilingual v2 conditions on their mean one-hot vector.
+std::vector<float> language_vector(const std::string& slots) {
+  constexpr size_t kLanguageSlots = 32;
+  std::vector<float> vector(kLanguageSlots, 0.0F);
+  std::vector<size_t> indices;
+  size_t start = 0;
+  while (start <= slots.size()) {
+    const size_t end = std::min(slots.find(',', start), slots.size());
+    const int slot = std::stoi(slots.substr(start, end - start));
+    if (slot < 0 || static_cast<size_t>(slot) >= kLanguageSlots) throw std::runtime_error("invalid language slot");
+    indices.push_back(static_cast<size_t>(slot));
+    start = end + 1;
+  }
+  for (const size_t index : indices) vector[index] += 1.0F / static_cast<float>(indices.size());
+  return vector;
+}
+
 class Recognizer {
  public:
-  // Without a decoder the model is GigaAM v3 E2E CTC; with one it is the GigaAM v4 RNNT encoder.
+  // Without a decoder the model is GigaAM v3 E2E CTC; with one it is the GigaAM v4 RNNT encoder
+  // plus its `advance` graph; with a decoder and a joint it is GigaAM Multilingual v2 RNNT.
   Recognizer(const std::string& model_path,
              const std::string& decoder_path,
+             const std::string& joint_path,
              const std::string& preprocessor_path,
              const std::string& vocab_path)
       : env_(make_env()),
@@ -181,9 +200,10 @@ class Recognizer {
         memory_(Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault)),
         vocab_(load_vocab(vocab_path, &blank_id_)) {
     if (!decoder_path.empty()) decoder_.emplace(env_, decoder_path.c_str(), preprocessor_options());
+    if (!joint_path.empty()) joint_.emplace(env_, joint_path.c_str(), preprocessor_options());
   }
 
-  std::string recognize(const std::string& wav_path) {
+  std::string recognize(const std::string& wav_path, const std::string& language_slots) {
     WavData wav = read_wav(wav_path);
     if (wav.samples.size() < 320) return "";
 
@@ -202,6 +222,7 @@ class Recognizer {
         Ort::RunOptions{nullptr}, preprocessor_input_names, preprocessor_inputs.data(), preprocessor_inputs.size(),
         preprocessor_output_names, 2);
     if (features.size() != 2) throw std::runtime_error("preprocessor returned unexpected outputs");
+    if (joint_) return normalize_text(decode_rnnt_steps(features, language_vector(language_slots)));
     if (decoder_) return normalize_text(decode_rnnt(features));
 
     const char* model_input_names[] = {"features", "feature_lengths"};
@@ -290,10 +311,78 @@ class Recognizer {
     return text;
   }
 
+  // Multilingual v2 (onnx-asr export): greedy RNNT over separate LSTM decoder and joint graphs, batch 1.
+  std::string decode_rnnt_steps(std::vector<Ort::Value>& features, std::vector<float> language) {
+    std::array<int64_t, 2> language_shape{1, static_cast<int64_t>(language.size())};
+    features.emplace_back(Ort::Value::CreateTensor<float>(
+        memory_, language.data(), language.size(), language_shape.data(), language_shape.size()));
+    const char* model_input_names[] = {"audio_signal", "length", "language_vector"};
+    const char* model_output_names[] = {"encoded", "encoded_len"};
+    auto encoded = model_.Run(Ort::RunOptions{nullptr}, model_input_names, features.data(), features.size(),
+                              model_output_names, 2);
+    if (encoded.size() != 2) throw std::runtime_error("model returned unexpected outputs");
+    const auto shape = encoded[0].GetTensorTypeAndShapeInfo().GetShape();  // [1, dim, frames]
+    if (shape.size() != 3 || shape[0] != 1) throw std::runtime_error("unexpected encoded shape");
+    const int64_t dim = shape[1];
+    const int64_t frames = std::min<int64_t>(shape[2], *encoded[1].GetTensorData<int32_t>());
+    const float* encoder_out = encoded[0].GetTensorData<float>();
+
+    constexpr int64_t kPredHidden = 320;
+    constexpr int kMaxSymbolsPerStep = 3;
+    std::vector<float> state_h(kPredHidden, 0.0F), state_c(kPredHidden, 0.0F), prediction(kPredHidden, 0.0F);
+    std::vector<float> frame(static_cast<size_t>(dim));
+    int64_t last_token = blank_id_;
+    std::array<int64_t, 2> token_shape{1, 1};
+    std::array<int64_t, 3> state_shape{1, 1, kPredHidden};
+    std::array<int64_t, 3> prediction_shape{1, kPredHidden, 1};
+    std::array<int64_t, 3> frame_shape{1, dim, 1};
+
+    const auto predict = [&] {
+      std::array<Ort::Value, 3> inputs{
+          Ort::Value::CreateTensor<int64_t>(memory_, &last_token, 1, token_shape.data(), token_shape.size()),
+          Ort::Value::CreateTensor<float>(memory_, state_h.data(), state_h.size(), state_shape.data(), 3),
+          Ort::Value::CreateTensor<float>(memory_, state_c.data(), state_c.size(), state_shape.data(), 3)};
+      const char* input_names[] = {"x", "h.1", "c.1"};
+      const char* output_names[] = {"dec", "h", "c"};
+      auto outputs = decoder_->Run(Ort::RunOptions{nullptr}, input_names, inputs.data(), inputs.size(),
+                                   output_names, 3);
+      if (outputs.size() != 3) throw std::runtime_error("decoder returned unexpected outputs");
+      // dec is [1, 1, 320]; with batch 1 it has the same layout as the joint's [1, 320, 1] input.
+      std::copy_n(outputs[0].GetTensorData<float>(), kPredHidden, prediction.begin());
+      std::copy_n(outputs[1].GetTensorData<float>(), kPredHidden, state_h.begin());
+      std::copy_n(outputs[2].GetTensorData<float>(), kPredHidden, state_c.begin());
+    };
+
+    predict();
+    std::string text;
+    for (int64_t t = 0; t < frames; ++t) {
+      for (int64_t index = 0; index < dim; ++index) frame[static_cast<size_t>(index)] = encoder_out[index * shape[2] + t];
+      for (int emitted = 0; emitted < kMaxSymbolsPerStep; ++emitted) {
+        std::array<Ort::Value, 2> inputs{
+            Ort::Value::CreateTensor<float>(memory_, frame.data(), frame.size(), frame_shape.data(), 3),
+            Ort::Value::CreateTensor<float>(memory_, prediction.data(), prediction.size(), prediction_shape.data(), 3)};
+        const char* input_names[] = {"enc", "dec"};
+        const char* output_names[] = {"joint"};
+        auto joint = joint_->Run(Ort::RunOptions{nullptr}, input_names, inputs.data(), inputs.size(), output_names, 1);
+        if (joint.size() != 1) throw std::runtime_error("joint returned unexpected outputs");
+        const int64_t classes = joint[0].GetTensorTypeAndShapeInfo().GetElementCount();
+        if (classes > static_cast<int64_t>(vocab_.size())) throw std::runtime_error("joint output exceeds vocabulary");
+        const float* scores = joint[0].GetTensorData<float>();
+        const int64_t token = std::max_element(scores, scores + classes) - scores;
+        if (token == blank_id_) break;
+        if (vocab_[static_cast<size_t>(token)] != "<unk>") text += vocab_[static_cast<size_t>(token)];
+        last_token = token;
+        predict();
+      }
+    }
+    return text;
+  }
+
   Ort::Env env_;
   Ort::Session preprocessor_;
   Ort::Session model_;
   std::optional<Ort::Session> decoder_;
+  std::optional<Ort::Session> joint_;
   Ort::MemoryInfo memory_;
   int blank_id_ = -1;
   std::vector<std::string> vocab_;
@@ -318,14 +407,19 @@ int main(int argc, char** argv) {
   try {
     Recognizer recognizer(argument(argc, argv, "--model"),
                           optional_argument(argc, argv, "--decoder"),
+                          optional_argument(argc, argv, "--joint"),
                           argument(argc, argv, "--preprocessor"),
                           argument(argc, argv, "--vocab"));
     std::cout << "{\"ready\":true}" << std::endl;
-    std::string path;
-    while (std::getline(std::cin, path)) {
-      if (path.empty()) continue;
+    std::string line;
+    while (std::getline(std::cin, line)) {
+      if (line.empty()) continue;
+      // Request: "<wav path>" or "<wav path>\t<language slots>"; Multilingual v2 defaults to auto (slot 0).
+      const size_t tab = line.find('\t');
+      const std::string path = line.substr(0, tab);
+      const std::string slots = tab == std::string::npos ? "0" : line.substr(tab + 1);
       try {
-        const std::string text = recognizer.recognize(path);
+        const std::string text = recognizer.recognize(path, slots);
         std::cout << "{\"text\":\"" << json_escape(text) << "\"}" << std::endl;
       } catch (const std::exception& error) {
         std::cout << "{\"error\":\"" << json_escape(error.what()) << "\"}" << std::endl;

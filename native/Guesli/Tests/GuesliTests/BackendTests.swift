@@ -3,11 +3,12 @@ import Testing
 
 @Suite("Supported ASR backends", .guesliHermeticSupport)
 struct SupportedASRBackendTests {
-    @Test("catalog contains exactly the four primary ASR models")
+    @Test("catalog contains exactly the five primary ASR models")
     func focusedCatalog() {
         #expect(BackendOption.all == [
             .gigaAMV3Russian,
             .gigaAMV4,
+            .gigaAMMultilingualV2,
             .parakeetMultilingual,
             .nemotron35Multilingual,
         ])

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Export the GigaAM v4 RNNT artifacts that ONNXGigaAMV4ModelStore downloads.
+"""Export the GigaAM v4 RNNT artifacts that ONNXGigaAMRNNTModelStore.v4 downloads.
 
 Usage: python3 export_gigaam_v4_onnx.py GIGAAM_CHECKOUT OUTPUT_DIR
 Needs the GigaAM requirements plus torch, torchaudio and onnxscript.
-Upload the printed files to the release named in ONNXGigaAMV4ModelStore and copy the hashes there.
+Upload the printed files to the release named in ONNXGigaAMRNNTModelStore.v4 and copy the hashes there.
 """
 import hashlib
 import sys

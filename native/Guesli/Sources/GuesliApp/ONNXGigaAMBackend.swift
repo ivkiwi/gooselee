@@ -215,16 +215,18 @@ enum ONNXGigaAMModelStore {
     }
 }
 
-/// GigaAM v4 RNNT: INT8 encoder plus the greedy RNNT `advance` graph, exported by scripts/export_gigaam_v4_onnx.py.
-enum ONNXGigaAMV4ModelStore {
+/// A GigaAM RNNT model downloaded as pinned ONNX files and run by the ONNX helper.
+struct ONNXGigaAMRNNTModelStore: Sendable {
     typealias DownloadArtifact = ONNXGigaAMModelStore.DownloadArtifact
 
-    static let backendIdentifier = "gigaam_v4"
-    static let modelID = "ai-sage/GigaAM-v4:rnnt-e2e-int8"
-    static let cacheRelativePath = "Models/gigaam-v4-rnnt-onnx-int8"
-    static let downloadedModelSizeLabel = "~255 MB"
+    let backendIdentifier: String
+    let modelID: String
+    let label: String
+    let cacheRelativePath: String
+    let downloadedModelSizeLabel: String
+    let artifacts: [DownloadArtifact]
 
-    private static func releaseArtifact(_ name: String, sha256: String, bytes: Int64) -> DownloadArtifact {
+    private static func v4ReleaseArtifact(_ name: String, sha256: String, bytes: Int64) -> DownloadArtifact {
         DownloadArtifact(
             url: URL(string: "https://github.com/ivkiwi/gooselee/releases/download/gigaam-v4-rnnt-onnx-1/\(name)")!,
             expectedSHA256: sha256,
@@ -232,52 +234,100 @@ enum ONNXGigaAMV4ModelStore {
         )
     }
 
-    static let encoderArtifact = releaseArtifact(
-        "v4_rnnt_encoder.int8.onnx",
-        sha256: "71dc51bab169e4e51e242037bb4740d9171112a51cb39f5e86225da9eef08513",
-        bytes: 241_601_162
-    )
-    static let decoderArtifact = releaseArtifact(
-        "v4_rnnt_advance.onnx",
-        sha256: "559ac5a56145e906d05b3334f143db7f1847025fe5cb1312ae97e6886e8a146a",
-        bytes: 12_753_376
-    )
-    static let preprocessorArtifact = releaseArtifact(
+    private static func multilingualV2Artifact(_ name: String, sha256: String, bytes: Int64) -> DownloadArtifact {
+        DownloadArtifact(
+            url: URL(string: "https://huggingface.co/istupakov/gigaam-multilingual-v2-onnx/resolve/17927d665c404e35936459843eba21c2307b150a/\(name)?download=true")!,
+            expectedSHA256: sha256,
+            minimumBytes: bytes
+        )
+    }
+
+    private static let v4Preprocessor = v4ReleaseArtifact(
         "gigaam_v4_preprocessor.onnx",
         sha256: "b62e6c6df7f1c769e447b98bff9d8c471a5fc5738cea100fd807f3b1f60ea1f6",
         bytes: 79_440
     )
-    static let vocabularyArtifact = releaseArtifact(
-        "v4_rnnt_e2e_vocab.txt",
-        sha256: "4af4f59269ff664ea6a55838b12fa0cb5e07bd5e019202b4d38b3fbc9275e923",
-        bytes: 9_982
-    )
-    static let artifacts = [encoderArtifact, decoderArtifact, preprocessorArtifact, vocabularyArtifact]
 
-    static func cacheDirectory(fileManager: FileManager = .default) -> URL {
+    /// INT8 encoder plus the greedy RNNT `advance` graph, exported by scripts/export_gigaam_v4_onnx.py.
+    /// Artifacts: encoder, decoder, preprocessor, vocabulary.
+    static let v4 = ONNXGigaAMRNNTModelStore(
+        backendIdentifier: "gigaam_v4",
+        modelID: "ai-sage/GigaAM-v4:rnnt-e2e-int8",
+        label: "GigaAM v4 RNNT",
+        cacheRelativePath: "Models/gigaam-v4-rnnt-onnx-int8",
+        downloadedModelSizeLabel: "~255 MB",
+        artifacts: [
+            v4ReleaseArtifact(
+                "v4_rnnt_encoder.int8.onnx",
+                sha256: "71dc51bab169e4e51e242037bb4740d9171112a51cb39f5e86225da9eef08513",
+                bytes: 241_601_162
+            ),
+            v4ReleaseArtifact(
+                "v4_rnnt_advance.onnx",
+                sha256: "559ac5a56145e906d05b3334f143db7f1847025fe5cb1312ae97e6886e8a146a",
+                bytes: 12_753_376
+            ),
+            v4Preprocessor,
+            v4ReleaseArtifact(
+                "v4_rnnt_e2e_vocab.txt",
+                sha256: "4af4f59269ff664ea6a55838b12fa0cb5e07bd5e019202b4d38b3fbc9275e923",
+                bytes: 9_982
+            ),
+        ]
+    )
+
+    /// istupakov's onnx-asr export of the E2E head; its log-mel frontend matches GigaAM v4.
+    /// Artifacts: encoder, decoder, preprocessor, vocabulary, joint.
+    static let multilingualV2 = ONNXGigaAMRNNTModelStore(
+        backendIdentifier: "gigaam_multilingual_v2",
+        modelID: "istupakov/gigaam-multilingual-v2-onnx:e2e-rnnt-int8",
+        label: "GigaAM Multilingual v2",
+        cacheRelativePath: "Models/gigaam-multilingual-v2-rnnt-onnx-int8",
+        downloadedModelSizeLabel: "~790 MB",
+        artifacts: [
+            multilingualV2Artifact(
+                "multilingual_v2_rnnt_encoder.int8.onnx",
+                sha256: "46e0f8c91474a861696f97ee9c8fd1b72ffa12ef7cb4f8aa15b3bbb06bd335a4",
+                bytes: 780_869_687
+            ),
+            multilingualV2Artifact(
+                "multilingual_v2_rnnt_e2e_decoder.int8.onnx",
+                sha256: "4b6b6340a9049fb71622142d610f257e6ede4753f3a4488d6d8979e7df14cd20",
+                bytes: 5_998_462
+            ),
+            v4Preprocessor,
+            multilingualV2Artifact(
+                "multilingual_v2_rnnt_e2e_vocab.txt",
+                sha256: "0d6873073f5ba056dcd2ecd57654f27ff84c2474c7b399b6d39a9dfecdf533f1",
+                bytes: 40_401
+            ),
+            multilingualV2Artifact(
+                "multilingual_v2_rnnt_e2e_joint.int8.onnx",
+                sha256: "d207290bbbe8f1288a07e1fe7238e5b455b727e781024affc8bc6c35c420f0a3",
+                bytes: 1_766_674
+            ),
+        ]
+    )
+
+    func cacheDirectory(fileManager: FileManager = .default) -> URL {
         GuesliPaths.defaultSupportDirectoryURL(
             appName: AppIdentity.supportDirectoryName,
             fileManager: fileManager
         ).appendingPathComponent(cacheRelativePath, isDirectory: true)
     }
 
-    static func helperArguments(modelDirectory: URL) -> [String] {
-        func path(_ artifact: DownloadArtifact) -> String {
-            modelDirectory.appendingPathComponent(artifact.url.lastPathComponent).path
-        }
-        return [
-            "--model", path(encoderArtifact),
-            "--decoder", path(decoderArtifact),
-            "--preprocessor", path(preprocessorArtifact),
-            "--vocab", path(vocabularyArtifact),
-        ]
+    func helperArguments(modelDirectory: URL) -> [String] {
+        let paths = artifacts.map { modelDirectory.appendingPathComponent($0.url.lastPathComponent).path }
+        var arguments = ["--model", paths[0], "--decoder", paths[1], "--preprocessor", paths[2], "--vocab", paths[3]]
+        if paths.count > 4 { arguments += ["--joint", paths[4]] }
+        return arguments
     }
 
-    static func isAvailableLocally(fileManager: FileManager = .default) -> Bool {
+    func isAvailableLocally(fileManager: FileManager = .default) -> Bool {
         isCompleteModelDirectory(cacheDirectory(fileManager: fileManager), fileManager: fileManager)
     }
 
-    static func isCompleteModelDirectory(_ directory: URL, fileManager: FileManager = .default) -> Bool {
+    func isCompleteModelDirectory(_ directory: URL, fileManager: FileManager = .default) -> Bool {
         artifacts.allSatisfy {
             ONNXGigaAMModelStore.fileMeetsMinimum(
                 directory.appendingPathComponent($0.url.lastPathComponent),
@@ -287,14 +337,14 @@ enum ONNXGigaAMV4ModelStore {
         }
     }
 
-    static func deleteModelFiles(fileManager: FileManager = .default) throws {
+    func deleteModelFiles(fileManager: FileManager = .default) throws {
         let directory = cacheDirectory(fileManager: fileManager)
         guard fileManager.fileExists(atPath: directory.path) else { return }
         GuesliPaths.preconditionSafeForTestWrite(directory)
         try fileManager.removeItem(at: directory)
     }
 
-    static func downloadIfNeeded(progress: ((Double, String?) -> Void)? = nil) async throws -> URL {
+    func downloadIfNeeded(progress: ((Double, String?) -> Void)? = nil) async throws -> URL {
         let finalDirectory = cacheDirectory()
         if isAvailableLocally() {
             progress?(1, nil)
@@ -305,26 +355,27 @@ enum ONNXGigaAMV4ModelStore {
         let root = finalDirectory.deletingLastPathComponent()
         GuesliPaths.preconditionSafeForTestWrite(root)
         try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
-        let partial = root.appendingPathComponent("onnx-gigaam-v4.partial-\(UUID().uuidString)", isDirectory: true)
+        let partial = root.appendingPathComponent("onnx-\(backendIdentifier).partial-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: partial) }
         try fileManager.createDirectory(at: partial, withIntermediateDirectories: true)
 
         let totalBytes = Double(artifacts.reduce(0) { $0 + $1.minimumBytes })
+        let status = "Downloading \(label) INT8..."
         var completedFraction = 0.0
-        progress?(0.01, "Downloading GigaAM v4 RNNT INT8...")
+        progress?(0.01, status)
         for artifact in artifacts {
             let destination = partial.appendingPathComponent(artifact.url.lastPathComponent)
             let base = completedFraction
             let weight = Double(artifact.minimumBytes) / totalBytes
             try await downloadWithRetry(from: artifact.url, to: destination) { fraction in
-                progress?(0.01 + 0.98 * (base + weight * fraction), "Downloading GigaAM v4 RNNT INT8...")
+                progress?(0.01 + 0.98 * (base + weight * fraction), status)
             }
             try ONNXGigaAMModelStore.validateDownloadedArtifact(artifact, at: destination, fileManager: fileManager)
             completedFraction += weight
         }
 
         guard isCompleteModelDirectory(partial, fileManager: fileManager) else {
-            throw ONNXGigaAMModelStore.modelError(5, "GigaAM v4 ONNX model did not finish installing.")
+            throw ONNXGigaAMModelStore.modelError(5, "\(label) ONNX model did not finish installing.")
         }
         GuesliPaths.preconditionSafeForTestWrite(finalDirectory)
         try? fileManager.removeItem(at: finalDirectory)
@@ -334,23 +385,60 @@ enum ONNXGigaAMV4ModelStore {
     }
 }
 
+/// Language conditioning for GigaAM Multilingual v2; the helper averages the one-hot language slots.
+enum GigaAMMultilingualLanguage: String, CaseIterable, Sendable {
+    case russianEnglish = "ru-en"
+    case auto
+
+    static let defaultLanguage: Self = .russianEnglish
+
+    var label: String {
+        switch self {
+        case .russianEnglish: return String(localized: "Russian + English")
+        case .auto: return String(localized: "Auto-detect")
+        }
+    }
+
+    /// Slot ids from the model's language_slots config: auto 0, ru 1, en 2.
+    var helperSlots: String {
+        switch self {
+        case .russianEnglish: return "1,2"
+        case .auto: return "0"
+        }
+    }
+
+    static func resolved(_ rawValue: String?) -> Self {
+        rawValue.flatMap(Self.init(rawValue:)) ?? defaultLanguage
+    }
+}
+
 /// Which GigaAM ONNX model a transcriber and its helper process run.
 enum ONNXGigaAMVariant: Sendable {
     case v3
-    case v4
+    case rnnt(ONNXGigaAMRNNTModelStore)
+
+    static let v4 = ONNXGigaAMVariant.rnnt(.v4)
+    static let multilingualV2 = ONNXGigaAMVariant.rnnt(.multilingualV2)
 
     var isAvailableLocally: Bool {
-        self == .v3 ? ONNXGigaAMModelStore.isAvailableLocally() : ONNXGigaAMV4ModelStore.isAvailableLocally()
+        switch self {
+        case .v3: return ONNXGigaAMModelStore.isAvailableLocally()
+        case .rnnt(let store): return store.isAvailableLocally()
+        }
     }
 
     var cacheDirectory: URL {
-        self == .v3 ? ONNXGigaAMModelStore.cacheDirectory() : ONNXGigaAMV4ModelStore.cacheDirectory()
+        switch self {
+        case .v3: return ONNXGigaAMModelStore.cacheDirectory()
+        case .rnnt(let store): return store.cacheDirectory()
+        }
     }
 
     func downloadIfNeeded(progress: ((Double, String?) -> Void)?) async throws -> URL {
-        self == .v3
-            ? try await ONNXGigaAMModelStore.downloadIfNeeded(progress: progress)
-            : try await ONNXGigaAMV4ModelStore.downloadIfNeeded(progress: progress)
+        switch self {
+        case .v3: return try await ONNXGigaAMModelStore.downloadIfNeeded(progress: progress)
+        case .rnnt(let store): return try await store.downloadIfNeeded(progress: progress)
+        }
     }
 
     func helperArguments(modelDirectory: URL) -> [String] {
@@ -361,8 +449,8 @@ enum ONNXGigaAMVariant: Sendable {
                 "--preprocessor", modelDirectory.appendingPathComponent("gigaam_v3.onnx").path,
                 "--vocab", modelDirectory.appendingPathComponent("v3_e2e_ctc_vocab.txt").path,
             ]
-        case .v4:
-            return ONNXGigaAMV4ModelStore.helperArguments(modelDirectory: modelDirectory)
+        case .rnnt(let store):
+            return store.helperArguments(modelDirectory: modelDirectory)
         }
     }
 }
@@ -489,6 +577,7 @@ final class ONNXGigaAMHelperProcess: @unchecked Sendable {
 
     func transcribe(
         wavURL: URL,
+        languageSlots: String? = nil,
         responseTimeout: TimeInterval = ONNXGigaAMHelperProcess.responseTimeout
     ) throws -> String {
         requestLock.lock()
@@ -497,8 +586,9 @@ final class ONNXGigaAMHelperProcess: @unchecked Sendable {
         let canRun = !terminated && process.isRunning
         lifecycleLock.unlock()
         guard canRun else { throw Self.helperError("GigaAM ONNX helper is not running.") }
-        guard !wavURL.path.contains("\n") else { throw Self.helperError("Invalid WAV path.") }
-        try input.write(contentsOf: Data((wavURL.path + "\n").utf8))
+        guard !wavURL.path.contains("\n"), !wavURL.path.contains("\t") else { throw Self.helperError("Invalid WAV path.") }
+        let request = wavURL.path + (languageSlots.map { "\t" + $0 } ?? "")
+        try input.write(contentsOf: Data((request + "\n").utf8))
         let response: Response
         do {
             response = try JSONDecoder().decode(
@@ -566,12 +656,21 @@ actor ONNXGigaAMTranscriber {
     private var generation = 0
     private let variant: ONNXGigaAMVariant
     private let helperStarter: HelperStarter
+    private var languageSlots: String?
 
     init(variant: ONNXGigaAMVariant = .v3, helperStarter: HelperStarter? = nil) {
         self.variant = variant
         self.helperStarter = helperStarter ?? { directory in
             try ONNXGigaAMHelperProcess.start(modelDirectory: directory, variant: variant)
         }
+        if case .rnnt(let store) = variant, store.backendIdentifier == ONNXGigaAMRNNTModelStore.multilingualV2.backendIdentifier {
+            languageSlots = GigaAMMultilingualLanguage.defaultLanguage.helperSlots
+        }
+    }
+
+    /// Applies to the next request; the helper reads the language per request, so no restart is needed.
+    func setLanguage(_ language: GigaAMMultilingualLanguage) {
+        languageSlots = language.helperSlots
     }
 
     func loadModels(progress: ((Double, String?) -> Void)? = nil) async throws {
@@ -682,6 +781,7 @@ actor ONNXGigaAMTranscriber {
         }
 
         let started = CFAbsoluteTimeGetCurrent()
+        let languageSlots = self.languageSlots
         let workDirectory = AppTemporaryDirectories.url(named: AppTemporaryDirectories.wavTemp)
             .appendingPathComponent("onnx-gigaam-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
@@ -694,7 +794,7 @@ actor ONNXGigaAMTranscriber {
             try WavWriter.writeWAV(samples: samples, to: wavURL)
             do {
                 texts[index] = try await withTaskCancellationHandler {
-                    try await Task.detached { try helper.transcribe(wavURL: wavURL) }.value
+                    try await Task.detached { try helper.transcribe(wavURL: wavURL, languageSlots: languageSlots) }.value
                 } onCancel: {
                     helper.terminate()
                 }

@@ -26,3 +26,6 @@
 "Fine-tuned on Guesli dictation data. Best for filler removal, deletion cues, and spoken list formatting." = "Дообучена на диктовках Guesli. Лучше всех убирает паразиты, команды удаления и оформляет устные списки.";
 "Vanilla Qwen3.5-0.8B. Good for typo correction and filler removal. Spoken list formatting is unreliable." = "Базовая Qwen3.5-0.8B. Правит опечатки и паразиты. Устные списки — ненадёжно.";
 "Fine-tuned Qwen3.5-0.8B on Guesli dictation data. Improved over v2 on filler removal, deletion cues, and spoken list formatting." = "Qwen3.5-0.8B, дообученная на диктовках Guesli. Лучше v2 в паразитах, командах удаления и устных списках.";
+"Multilingual GigaAM RNNT for mixed Russian and English speech, 21 languages. Larger and slower than v4. Runs locally via ONNX INT8; no Python server or cloud." = "Многоязычная GigaAM RNNT для смешанной русской и английской речи, 21 язык. Тяжелее и медленнее v4. Локально через ONNX INT8, без Python-сервера и облака.";
+"Russian + English" = "Русский + английский";
+"Auto-detect" = "Автоопределение";

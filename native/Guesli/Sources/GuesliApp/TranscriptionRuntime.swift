@@ -34,13 +34,14 @@ actor TranscriptionCoordinator {
     private static let defaultDiarizerLoadOperationTimeout: Duration = .seconds(300)
 
     static let explicitlyRoutedBackendIdentifiers: Set<String> = [
-        "fluidaudio", "nemotron35", "gigaam_v3", "gigaam_v4",
+        "fluidaudio", "nemotron35", "gigaam_v3", "gigaam_v4", "gigaam_multilingual_v2",
     ]
 
     private let fluidTranscriber = FluidAudioTranscriber()
     private var _qwen3PostProcessor: Any?
     private let onnxGigaAMTranscriber = ONNXGigaAMTranscriber()
     private let onnxGigaAMV4Transcriber = ONNXGigaAMTranscriber(variant: .v4)
+    private let onnxGigaAMMultilingualV2Transcriber = ONNXGigaAMTranscriber(variant: .multilingualV2)
     private var vadManager: VadManager?
     private var diarizerManager: DiarizerManager?
     private var vadLoadTask: Task<Void, Never>?
@@ -103,6 +104,10 @@ actor TranscriptionCoordinator {
 
     func setParakeetLanguage(_ language: ParakeetLanguage) {
         parakeetLanguage = language
+    }
+
+    func setGigaAMMultilingualLanguage(_ language: GigaAMMultilingualLanguage) async {
+        await onnxGigaAMMultilingualV2Transcriber.setLanguage(language)
     }
 
     private var postProcessorModelURL: URL = PostProcessorOption.defaultOption.modelURL
@@ -256,6 +261,8 @@ actor TranscriptionCoordinator {
             try await onnxGigaAMTranscriber.loadModels(progress: progress)
         case "gigaam_v4":
             try await onnxGigaAMV4Transcriber.loadModels(progress: progress)
+        case "gigaam_multilingual_v2":
+            try await onnxGigaAMMultilingualV2Transcriber.loadModels(progress: progress)
         default:
             throw NSError(domain: "GuesliTranscriptionRuntime", code: 5, userInfo: [
                 NSLocalizedDescriptionKey: "Unknown transcription backend: \(backend.backend)",
@@ -599,6 +606,7 @@ actor TranscriptionCoordinator {
         await fluidTranscriber.shutdown()
         await onnxGigaAMTranscriber.shutdown()
         await onnxGigaAMV4Transcriber.shutdown()
+        await onnxGigaAMMultilingualV2Transcriber.shutdown()
         if #available(macOS 15, *) {
             if let nemotron35 = _nemotron35Transcriber as? Nemotron35StreamingTranscriber {
                 await nemotron35.shutdown()
@@ -742,7 +750,7 @@ actor TranscriptionCoordinator {
         switch backend.backend {
         case "nemotron35":
             return try await transcribeWithNemotron35(url: url, samples: samples)
-        case "gigaam_v3", "gigaam_v4":
+        case "gigaam_v3", "gigaam_v4", "gigaam_multilingual_v2":
             return try await transcribeWithONNXGigaAM(url: url, samples: samples, backend: backend)
         case "fluidaudio":
             return try await transcribeWithFluidAudio(url: url, language: parakeetLanguage)
@@ -772,10 +780,14 @@ actor TranscriptionCoordinator {
         )
     }
 
-    // MARK: - GigaAM v3 E2E CTC / v4 RNNT INT8 (ONNX Runtime helper)
+    // MARK: - GigaAM v3 E2E CTC / v4 and Multilingual v2 RNNT INT8 (ONNX Runtime helper)
 
     private func onnxGigaAMTranscriber(for backend: BackendOption) -> ONNXGigaAMTranscriber {
-        backend.backend == ONNXGigaAMV4ModelStore.backendIdentifier ? onnxGigaAMV4Transcriber : onnxGigaAMTranscriber
+        switch backend.backend {
+        case ONNXGigaAMRNNTModelStore.v4.backendIdentifier: return onnxGigaAMV4Transcriber
+        case ONNXGigaAMRNNTModelStore.multilingualV2.backendIdentifier: return onnxGigaAMMultilingualV2Transcriber
+        default: return onnxGigaAMTranscriber
+        }
     }
 
     private func transcribeWithONNXGigaAM(

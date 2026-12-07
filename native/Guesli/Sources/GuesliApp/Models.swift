@@ -38,11 +38,20 @@ struct BackendOption: Equatable {
     )
 
     static let gigaAMV4 = BackendOption(
-        backend: ONNXGigaAMV4ModelStore.backendIdentifier,
-        model: ONNXGigaAMV4ModelStore.modelID,
-        label: "GigaAM v4 RNNT",
-        sizeLabel: ONNXGigaAMV4ModelStore.downloadedModelSizeLabel,
+        backend: ONNXGigaAMRNNTModelStore.v4.backendIdentifier,
+        model: ONNXGigaAMRNNTModelStore.v4.modelID,
+        label: ONNXGigaAMRNNTModelStore.v4.label,
+        sizeLabel: ONNXGigaAMRNNTModelStore.v4.downloadedModelSizeLabel,
         description: String(localized: "Newer Russian and English offline ASR via ONNX INT8 RNNT. Runs locally on Apple Silicon; no Python server or cloud."),
+        recommended: false
+    )
+
+    static let gigaAMMultilingualV2 = BackendOption(
+        backend: ONNXGigaAMRNNTModelStore.multilingualV2.backendIdentifier,
+        model: ONNXGigaAMRNNTModelStore.multilingualV2.modelID,
+        label: ONNXGigaAMRNNTModelStore.multilingualV2.label,
+        sizeLabel: ONNXGigaAMRNNTModelStore.multilingualV2.downloadedModelSizeLabel,
+        description: String(localized: "Multilingual GigaAM RNNT for mixed Russian and English speech, 21 languages. Larger and slower than v4. Runs locally via ONNX INT8; no Python server or cloud."),
         recommended: false
     )
 
@@ -50,6 +59,7 @@ struct BackendOption: Equatable {
     static let primaryCatalog: [BackendOption] = [
         .gigaAMV3Russian,
         .gigaAMV4,
+        .gigaAMMultilingualV2,
         .parakeetMultilingual,
         .nemotron35Multilingual,
     ]
@@ -93,9 +103,10 @@ struct BackendOption: Equatable {
         backend == "nemotron35"
     }
 
-    /// GigaAM v3 and v4 share the ONNX helper, live chunking and segmented batch transcription.
+    /// GigaAM v3, v4 and Multilingual v2 share the ONNX helper, live chunking and segmented batch transcription.
     var isONNXGigaAM: Bool {
-        backend == ONNXGigaAMModelStore.backendIdentifier || backend == ONNXGigaAMV4ModelStore.backendIdentifier
+        [ONNXGigaAMModelStore.backendIdentifier, ONNXGigaAMRNNTModelStore.v4.backendIdentifier,
+         ONNXGigaAMRNNTModelStore.multilingualV2.backendIdentifier].contains(backend)
     }
 
     var supportsMeetingTranscription: Bool {
@@ -131,7 +142,9 @@ struct BackendOption: Equatable {
         case "gigaam_v3":
             return ONNXGigaAMModelStore.isAvailableLocally()
         case "gigaam_v4":
-            return ONNXGigaAMV4ModelStore.isAvailableLocally()
+            return ONNXGigaAMRNNTModelStore.v4.isAvailableLocally()
+        case "gigaam_multilingual_v2":
+            return ONNXGigaAMRNNTModelStore.multilingualV2.isAvailableLocally()
         default:
             return false
         }
@@ -1005,6 +1018,7 @@ struct AppConfig: Codable {
     var dictationInputDeviceUID: String? = nil
     var nemotron35Language: String = Nemotron35Language.defaultLanguage.rawValue
     var parakeetLanguage: String = ParakeetLanguage.defaultLanguage.rawValue
+    var gigaAMMultilingualLanguage: String = GigaAMMultilingualLanguage.defaultLanguage.rawValue
     var meetingTranscriptionBackend: String = BackendOption.gigaAMV3Russian.backend
     var meetingTranscriptionModel: String = BackendOption.gigaAMV3Russian.model
     var preferredMeetingBrowserBundleID: String = ""
@@ -1107,6 +1121,7 @@ struct AppConfig: Codable {
         case dictationInputDeviceUID = "dictation_input_device_uid"
         case nemotron35Language = "nemotron35_language"
         case parakeetLanguage = "parakeet_language"
+        case gigaAMMultilingualLanguage = "gigaam_multilingual_language"
         case meetingTranscriptionBackend = "meeting_transcription_backend"
         case meetingTranscriptionModel = "meeting_transcription_model"
         case preferredMeetingBrowserBundleID = "preferred_meeting_browser_bundle_id"
@@ -1212,6 +1227,9 @@ struct AppConfig: Codable {
         dictationInputDeviceUID = try? c.decode(String.self, forKey: .dictationInputDeviceUID)
         nemotron35Language = Nemotron35Language.resolvedCode(try? c.decode(String.self, forKey: .nemotron35Language))
         parakeetLanguage = ParakeetLanguage.resolvedCode(try? c.decode(String.self, forKey: .parakeetLanguage))
+        gigaAMMultilingualLanguage = GigaAMMultilingualLanguage.resolved(
+            try? c.decode(String.self, forKey: .gigaAMMultilingualLanguage)
+        ).rawValue
         meetingTranscriptionBackend = (try? c.decode(String.self, forKey: .meetingTranscriptionBackend)) ?? sttBackend
         meetingTranscriptionModel = (try? c.decode(String.self, forKey: .meetingTranscriptionModel)) ?? sttModel
         preferredMeetingBrowserBundleID = (try? c.decode(String.self, forKey: .preferredMeetingBrowserBundleID)) ?? defaults.preferredMeetingBrowserBundleID
@@ -1375,6 +1393,10 @@ struct AppConfig: Codable {
 
     var resolvedParakeetLanguage: ParakeetLanguage {
         ParakeetLanguage.resolved(parakeetLanguage)
+    }
+
+    var resolvedGigaAMMultilingualLanguage: GigaAMMultilingualLanguage {
+        GigaAMMultilingualLanguage.resolved(gigaAMMultilingualLanguage)
     }
 
     var resolvedOnboardingUseCase: OnboardingUseCase {

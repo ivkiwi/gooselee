@@ -869,6 +869,9 @@ public final class GuesliController: NSObject {
                 await self.transcriptionCoordinator.setParakeetLanguage(
                     self.config.resolvedParakeetLanguage
                 )
+                await self.transcriptionCoordinator.setGigaAMMultilingualLanguage(
+                    self.config.resolvedGigaAMMultilingualLanguage
+                )
                 let dictationBackend = self.selectedBackend
                 guard await self.prepareDictationBackend(dictationBackend) else { return }
                 await self.transcriptionCoordinator.preload(
@@ -1516,6 +1519,7 @@ public final class GuesliController: NSObject {
             // transcriber is conditioned on the right prompt_id.
             await self.transcriptionCoordinator.setNemotron35PromptId(self.config.resolvedNemotron35Language.promptId)
             await self.transcriptionCoordinator.setParakeetLanguage(self.config.resolvedParakeetLanguage)
+            await self.transcriptionCoordinator.setGigaAMMultilingualLanguage(self.config.resolvedGigaAMMultilingualLanguage)
             let ppOption = self.runtimePostProcessorOption()
             await self.transcriptionCoordinator.setTranscriptCleanupSettings(
                 TranscriptCleanupSettings(config: self.config)
@@ -1571,6 +1575,11 @@ public final class GuesliController: NSObject {
     func setParakeetLanguage(_ language: ParakeetLanguage) async {
         updateConfig { $0.parakeetLanguage = language.rawValue }
         await transcriptionCoordinator.setParakeetLanguage(language)
+    }
+
+    func setGigaAMMultilingualLanguage(_ language: GigaAMMultilingualLanguage) async {
+        updateConfig { $0.gigaAMMultilingualLanguage = language.rawValue }
+        await transcriptionCoordinator.setGigaAMMultilingualLanguage(language)
     }
 
     func selectMeetingTranscriptionBackend(_ option: BackendOption, requireDownloaded: Bool = true) {

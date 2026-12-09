@@ -75,8 +75,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v5
 
+      # Serial: timing-based recorder/timeout tests flake on a loaded 3-core runner.
       - name: Run Swift tests
-        run: swift test --package-path native/Guesli
+        run: swift test --package-path native/Guesli --no-parallel
 
       # Release-mode app bundle: covers the release compile and checks guesli-cli is packaged.
       - name: Verify packaged CLI bundle (release)

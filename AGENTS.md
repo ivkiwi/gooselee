@@ -47,13 +47,14 @@ Build scripts choose a shared SwiftPM scratch directory automatically. Reuse it;
 do not create a new multi-gigabyte scratch directory for every retry or share one
 scratch directory between simultaneous worktrees.
 
-Before publishing a release, obtain an independent Astra code review of the exact
-candidate using the `review-agent` skill and resolve its actionable findings.
-Choose the review agent's reasoning effort under the standing delegation rules.
+GooseLee is a personal project with essentially one user. Keep release
+ceremony proportional: an independent Astra review (`review-agent` skill) is
+needed only for large or risky changes, or when Ivan asks for it; small fixes
+ship after a green CI gate.
 
-Push the reviewed commit, wait for its successful GitHub CI gate, then dispatch
-`.github/workflows/release-macos-app.yml` on that commit's branch with the intended
-version. Use the existing workflow to build, sign with `Guesli Dev`, require the
+Merge to `main`, wait for the `ci-gate` of that commit, then dispatch
+`.github/workflows/release-macos-app.yml` on `main` with the intended version.
+Use the existing workflow to build, sign with `Guesli Dev`, require the
 complete LocalVQE runtime, verify hosted assets and Sparkle signatures, publish
 the GitHub release, and update the `sparkle-feed` appcast.
 

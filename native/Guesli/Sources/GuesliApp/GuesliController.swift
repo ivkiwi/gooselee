@@ -738,6 +738,11 @@ public final class GuesliController: NSObject {
         }
         indicator.onCancelToggleDictation = { [weak self] in
             guard let self else { return }
+            // The notch offers Cancel while a meeting is still preparing.
+            if self.isStartingMeetingRecording {
+                self.cancelMeetingPreparation()
+                return
+            }
             self.handleCancel()
             self.hotkeyMonitor.cancelToggleMode()
             self.indicator.isToggleDictation = false

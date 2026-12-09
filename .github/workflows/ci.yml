@@ -50,19 +50,6 @@ jobs:
       - run: ./scripts/test_localvqe_runtime_validation.sh
       - run: ./scripts/test_release_workflow_security.sh
 
-  # Release build — validate the app product compiles in release mode
-  build_release:
-    needs: changes
-    if: needs.changes.outputs.native_or_packaging == 'true'
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v5
-
-      - name: Build (release)
-        run: swift build --package-path native/Guesli -c release --product Guesli
-
   browser-extension:
     needs: changes
     if: needs.changes.outputs.browser_extension == 'true'
@@ -77,36 +64,24 @@ jobs:
           node --check browser-extension/guesli-meet-speaker/content.js
           node --test browser-extension/guesli-meet-speaker/content.test.js
 
-  # Swift tests — sharded by domain to reduce end-to-end wall time
-  test_shards:
+  # One macOS job: a single runner slot instead of five cold builds.
+  macos:
     needs: changes
     if: needs.changes.outputs.native_or_packaging == 'true'
     runs-on: macos-26
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [core, dictation-transcription, meetings]
-    name: test (${{ matrix.shard }})
+    timeout-minutes: 45
+    name: test + bundle
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
 
-      - name: Run test shard
-        run: bash ./scripts/run_ci_test_shard.sh "${{ matrix.shard }}"
+      # Serial: timing-based recorder/timeout tests flake on a loaded 3-core runner.
+      - name: Run Swift tests
+        run: swift test --package-path native/Guesli --no-parallel
 
-  # Packaged CLI smoke test — verify the app bundle contains guesli-cli
-  cli-smoke:
-    needs: changes
-    if: needs.changes.outputs.native_or_packaging == 'true'
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v5
-
-      - name: Verify packaged CLI bundle
-        run: ./scripts/test_packaged_cli.sh
+      # Release-mode app bundle: covers the release compile and checks guesli-cli is packaged.
+      - name: Verify packaged CLI bundle (release)
+        run: ./scripts/test_packaged_cli.sh release
 
   # Sparkle appcast/update metadata smoke test — catches broken release URLs,
   # missing signatures, accidental delta entries, and malformed appcast XML.
@@ -137,19 +112,17 @@ jobs:
   # This is the only required check in branch protection
   ci-gate:
     if: always()
-    needs: [changes, classifier-tests, build_release, browser-extension, test_shards, cli-smoke, update-flow]
+    needs: [changes, classifier-tests, macos, browser-extension, update-flow]
     runs-on: ubuntu-latest
     steps:
       - name: Check result
         run: |
           if [[ "${{ needs.classifier-tests.result }}" == "success" ]] && \
-             [[ "${{ needs.build_release.result }}" =~ ^(success|skipped)$ ]] && \
+             [[ "${{ needs.macos.result }}" =~ ^(success|skipped)$ ]] && \
              [[ "${{ needs.browser-extension.result }}" =~ ^(success|skipped)$ ]] && \
-             [[ "${{ needs.test_shards.result }}" =~ ^(success|skipped)$ ]] && \
-             [[ "${{ needs.cli-smoke.result }}" =~ ^(success|skipped)$ ]] && \
              [[ "${{ needs.update-flow.result }}" =~ ^(success|skipped)$ ]]; then
-            echo "CI passed (build_release: ${{ needs.build_release.result }}, browser-extension: ${{ needs.browser-extension.result }}, test_shards: ${{ needs.test_shards.result }}, cli-smoke: ${{ needs.cli-smoke.result }}, update-flow: ${{ needs.update-flow.result }})"
+            echo "CI passed (macos: ${{ needs.macos.result }}, browser-extension: ${{ needs.browser-extension.result }}, update-flow: ${{ needs.update-flow.result }})"
           else
-            echo "CI failed (build_release: ${{ needs.build_release.result }}, browser-extension: ${{ needs.browser-extension.result }}, test_shards: ${{ needs.test_shards.result }}, cli-smoke: ${{ needs.cli-smoke.result }}, update-flow: ${{ needs.update-flow.result }})"
+            echo "CI failed (macos: ${{ needs.macos.result }}, browser-extension: ${{ needs.browser-extension.result }}, update-flow: ${{ needs.update-flow.result }})"
             exit 1
           fi

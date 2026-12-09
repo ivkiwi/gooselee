@@ -454,6 +454,20 @@ struct MeetingNotificationControllerTests {
         #expect(stop.contains("cancelMeetingPreparation()"))
     }
 
+    @Test("Notch Cancel stops a meeting that is still preparing")
+    func notchCancelStopsMeetingPreparation() throws {
+        let source = try guesliControllerSource()
+        let cancel = try sourceSection(
+            in: source,
+            from: "indicator.onCancelToggleDictation = {",
+            to: "indicator.onPositionSaved"
+        )
+
+        #expect(try index(of: "if self.isStartingMeetingRecording", in: cancel) <
+            index(of: "self.handleCancel()", in: cancel))
+        #expect(cancel.contains("self.cancelMeetingPreparation()"))
+    }
+
     @Test("Calendar refresh re-arms on wake outside the timer path")
     func calendarRefreshRearmsOnWake() throws {
         let source = try guesliControllerSource()

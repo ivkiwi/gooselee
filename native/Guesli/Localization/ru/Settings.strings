@@ -189,3 +189,8 @@
 "Dock — Below / Right" = "Dock — снизу / справа";
 "%@ • Calendars: %lld" = "%@ • календарей: %lld";
 "Default Cleanup" = "Стандартная очистка";
+
+// Recording indicator style
+"Recording indicator" = "Индикатор записи";
+"Appears during recording and processing, then disappears. Click the logo or status to open GooseLee." = "Появляется во время записи и обработки, потом исчезает. Нажмите на логотип или статус, чтобы открыть GooseLee.";
+"On displays without a notch, the same bar appears at the top center of the screen." = "На мониторах без выреза та же полоска появляется сверху по центру экрана.";

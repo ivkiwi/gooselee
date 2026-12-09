@@ -747,6 +747,7 @@ struct DictionarySuggestion: Codable, Equatable, Identifiable, Sendable {
 }
 
 enum IndicatorAnchor: String, Codable, CaseIterable {
+    case notch = "notch"
     case topLeading = "top_leading"
     case topCenter = "top_center"
     case topTrailing = "top_trailing"
@@ -762,6 +763,7 @@ enum IndicatorAnchor: String, Codable, CaseIterable {
 
     var label: String {
         switch self {
+        case .notch: return "Notch"
         case .topLeading: return "Top Left"
         case .topCenter: return "Top Center"
         case .topTrailing: return "Top Right"
@@ -1045,6 +1047,7 @@ struct AppConfig: Codable {
     var openDashboardOnLaunch: Bool = true
     var showFloatingIndicator: Bool = true
     var indicatorAnchor: IndicatorAnchor = .midTrailing
+    var savedFloatingIndicatorAnchor: IndicatorAnchor? = nil
     var indicatorSize: IndicatorSize = .medium
     var indicatorDockGap: Int = 20
     var dashboardWindowFrame: WindowFrame? = nil
@@ -1148,6 +1151,7 @@ struct AppConfig: Codable {
         case openDashboardOnLaunch = "open_dashboard_on_launch"
         case showFloatingIndicator = "show_floating_indicator"
         case indicatorAnchor = "indicator_anchor"
+        case savedFloatingIndicatorAnchor = "saved_floating_indicator_anchor"
         case indicatorSize = "indicator_size"
         case indicatorDockGap = "indicator_dock_gap"
         case dashboardWindowFrame = "dashboard_window_frame"
@@ -1280,6 +1284,7 @@ struct AppConfig: Codable {
         showFloatingIndicator = (try? c.decode(Bool.self, forKey: .showFloatingIndicator)) ?? defaults.showFloatingIndicator
         indicatorAnchor = (try? c.decode(IndicatorAnchor.self, forKey: .indicatorAnchor))
             ?? ((try? c.decodeIfPresent(CGPointCodable.self, forKey: .indicatorOrigin)) != nil ? .custom : .midTrailing)
+        savedFloatingIndicatorAnchor = try? c.decode(IndicatorAnchor.self, forKey: .savedFloatingIndicatorAnchor)
         indicatorSize = (try? c.decode(IndicatorSize.self, forKey: .indicatorSize)) ?? defaults.indicatorSize
         indicatorDockGap = min(max((try? c.decode(Int.self, forKey: .indicatorDockGap)) ?? defaults.indicatorDockGap, 0), 200)
         dashboardWindowFrame = try? c.decode(WindowFrame.self, forKey: .dashboardWindowFrame)

@@ -414,7 +414,8 @@ struct MeetingNotificationControllerTests {
             from: "private func cancelAllAutoRecordWakes()",
             to: "autoRecordTimers.values.forEach"
         )
-        #expect(cancelWakes.contains("pending.calendarAutoRecordKey != nil"))
+        #expect(cancelWakes.contains("let key = pending.calendarAutoRecordKey"))
+        #expect(cancelWakes.contains("autoRecordedCalendarEventIDs.remove(key)"))
         #expect(cancelWakes.contains("cancelPendingMeetingJoinRecording(id: pending.id)"))
 
         let pendingStart = try sourceSection(

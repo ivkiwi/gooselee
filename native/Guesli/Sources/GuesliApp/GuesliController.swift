@@ -2467,7 +2467,9 @@ public final class GuesliController: NSObject {
     }
 
     private func cancelAllAutoRecordWakes() {
-        if let pending = pendingMeetingJoinRecording, pending.calendarAutoRecordKey != nil {
+        if let pending = pendingMeetingJoinRecording, let key = pending.calendarAutoRecordKey {
+            // Recording never started, so a later re-enable may still auto-record this event.
+            autoRecordedCalendarEventIDs.remove(key)
             cancelPendingMeetingJoinRecording(id: pending.id)
             statusBarController?.setStatus("Idle")
             statusBarController?.refresh()

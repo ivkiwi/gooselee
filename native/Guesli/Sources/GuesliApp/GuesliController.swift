@@ -403,6 +403,8 @@ public final class GuesliController: NSObject {
         let endDate: Date?
         let calendarOccurrence: CalendarOccurrenceReference?
         let presentation: MeetingStartPresentation
+        /// Set when calendar auto-record is waiting for the user to join.
+        let calendarAutoRecordKey: String?
     }
 
     private let runtime: RuntimePaths
@@ -2370,7 +2372,8 @@ public final class GuesliController: NSObject {
                 request: request,
                 calendarOccurrence: event.resolvedCalendarOccurrence,
                 presentation: .backgroundPill,
-                endDate: event.endDate
+                endDate: event.endDate,
+                calendarAutoRecordKey: key
             )
             DiagnosticsLog.write("[calendar] auto-record waiting for join key=\(key) source=\(event.source.rawValue)")
             return true
@@ -2464,6 +2467,11 @@ public final class GuesliController: NSObject {
     }
 
     private func cancelAllAutoRecordWakes() {
+        if let pending = pendingMeetingJoinRecording, pending.calendarAutoRecordKey != nil {
+            cancelPendingMeetingJoinRecording(id: pending.id)
+            statusBarController?.setStatus("Idle")
+            statusBarController?.refresh()
+        }
         autoRecordTimers.values.forEach { $0.invalidate() }
         autoRecordTimers.removeAll()
         updateAutoRecordWakeActivity()
@@ -5064,7 +5072,8 @@ public final class GuesliController: NSObject {
         endDate: Date? = nil,
         autoStopSource: MeetingAutoStopSource? = nil,
         presentation: MeetingStartPresentation = .foregroundNotes,
-        startOrigin: MeetingRecordingStartOrigin = .manual
+        startOrigin: MeetingRecordingStartOrigin = .manual,
+        onStartResolved: ((Bool) -> Void)? = nil
     ) -> Bool {
         guard ensureBasicDictationPermissionsBeforeDashboard() else { return false }
         if isMeetingRecording() {
@@ -5082,7 +5091,8 @@ public final class GuesliController: NSObject {
             openDocument: presentation.showsNotes,
             endDate: endDate,
             autoStopSource: autoStopSource,
-            startOrigin: startOrigin
+            startOrigin: startOrigin,
+            onStartResolved: onStartResolved
         )
         guard didStart else { return false }
         if presentation.showsNotes {
@@ -5962,7 +5972,8 @@ public final class GuesliController: NSObject {
         request: PendingMeetingJoinRecordingPolicy.Request,
         calendarOccurrence: CalendarOccurrenceReference?,
         presentation: MeetingStartPresentation,
-        endDate: Date?
+        endDate: Date?,
+        calendarAutoRecordKey: String? = nil
     ) -> UUID {
         pendingMeetingJoinRecordingTimeoutTask?.cancel()
         let pending = PendingMeetingJoinRecording(
@@ -5971,7 +5982,8 @@ public final class GuesliController: NSObject {
             request: request,
             endDate: endDate,
             calendarOccurrence: calendarOccurrence,
-            presentation: presentation
+            presentation: presentation,
+            calendarAutoRecordKey: calendarAutoRecordKey
         )
         pendingMeetingJoinRecording = pending
         statusBarController?.setStatus("Waiting for meeting to start...")
@@ -6013,16 +6025,22 @@ public final class GuesliController: NSObject {
         latestMeetingActivityCandidate = candidate
         latestMeetingActivityCandidateObservedAt = Date()
 
+        // A failed calendar auto-record start must not keep the event marked as recorded.
+        let autoRecordKey = pending.calendarAutoRecordKey
         if startForegroundMeetingRecording(
             title: pending.title,
             calendarOccurrence: pending.calendarOccurrence,
             endDate: pending.endDate,
             autoStopSource: MeetingAutoStopSource(candidate: candidate),
             presentation: pending.presentation,
-            startOrigin: .joinAndRecord
+            startOrigin: .joinAndRecord,
+            onStartResolved: { [weak self] didStart in
+                if !didStart, let autoRecordKey { self?.autoRecordedCalendarEventIDs.remove(autoRecordKey) }
+            }
         ) {
             meetingMonitor.markRecordingStarted(candidate)
         } else {
+            if let autoRecordKey { autoRecordedCalendarEventIDs.remove(autoRecordKey) }
             meetingMonitor.refreshState()
         }
         syncMeetingDetectionMonitor()

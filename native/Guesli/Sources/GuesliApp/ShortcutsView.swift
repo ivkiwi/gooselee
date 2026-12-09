@@ -237,14 +237,7 @@ struct ShortcutsView: View {
                 .font(GuesliTheme.caption())
                 .foregroundStyle(GuesliTheme.textSecondary)
 
-            TextField(
-                "",
-                value: Binding(
-                    get: { HotkeyTriggerTiming.clampedMilliseconds(value) },
-                    set: { onChange(HotkeyTriggerTiming.clampedMilliseconds($0)) }
-                ),
-                format: .number
-            )
+            ActivationDelayField(value: HotkeyTriggerTiming.clampedMilliseconds(value), onCommit: onChange)
             .textFieldStyle(.plain)
             .font(.system(size: 13, weight: .semibold, design: .monospaced))
             .foregroundStyle(GuesliTheme.textPrimary)
@@ -446,5 +439,34 @@ struct ShortcutsView: View {
             NSEvent.removeMonitor(monitor)
             eventMonitor = nil
         }
+    }
+}
+
+/// Edits a text draft so partial input ("0" on the way to "100") is clamped
+/// only on Return or focus loss, not on every keystroke.
+private struct ActivationDelayField: View {
+    let value: Int
+    let onCommit: (Int) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $text)
+            .focused($focused)
+            .onSubmit(commit)
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { commit() }
+            }
+            .onChange(of: value, initial: true) { _, newValue in
+                if !focused { text = String(newValue) }
+            }
+    }
+
+    private func commit() {
+        let committed = HotkeyTriggerTiming.clampedMilliseconds(
+            Int(text.trimmingCharacters(in: .whitespaces)) ?? value
+        )
+        text = String(committed)
+        if committed != value { onCommit(committed) }
     }
 }

@@ -795,6 +795,7 @@ struct MeetingsView: View {
                         Text(appState.isMeetingRecordingPaused ? "Resume" : "Pause")
                             .font(.system(size: 12, weight: .semibold))
                     }
+                    .fixedSize()
                     .foregroundStyle(appState.isMeetingRecordingPaused ? GuesliTheme.backgroundBase : GuesliTheme.textPrimary)
                     .padding(.horizontal, GuesliTheme.spacing12)
                     .padding(.vertical, 8)
@@ -817,6 +818,7 @@ struct MeetingsView: View {
                         Text("Stop")
                             .font(.system(size: 12, weight: .semibold))
                     }
+                    .fixedSize()
                     .foregroundStyle(.white)
                     .padding(.horizontal, GuesliTheme.spacing12)
                     .padding(.vertical, 8)

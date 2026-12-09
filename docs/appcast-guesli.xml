@@ -2,6 +2,15 @@
     <channel>
         <title>Guesli</title>
         <item>
+            <title>0.9.6</title>
+            <pubDate>Wed, 09 Dec 2026 11:45:32 +0000</pubDate>
+            <link>https://github.com/ivkiwi/gooselee/releases</link>
+            <sparkle:version>1009.6.0</sparkle:version>
+            <sparkle:shortVersionString>0.9.6</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.2</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/ivkiwi/gooselee/releases/download/beta-0.9.6-36-1/GooseLee-0.9.6-selfsigned-unnotarized.dmg" length="110285562" type="application/octet-stream" sparkle:edSignature="drOVm6FAdIKS6m1IA8DjqLzbJG9xGyv45RYlFL8wIpO+C8XG3dsgZjoWfg+NrF7o5k3G1G8f7pwZX3rKnh6XAg=="/>
+        </item><item>
             <title>0.9.5</title>
             <pubDate>Mon, 07 Dec 2026 08:45:19 +0000</pubDate>
             <link>https://github.com/ivkiwi/gooselee/releases</link>

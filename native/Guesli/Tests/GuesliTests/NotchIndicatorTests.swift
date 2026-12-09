@@ -156,8 +156,12 @@ struct NotchIndicatorTests {
         #expect(!notch.isVisible)
         config.selectRecordingIndicatorStyle(.notch)
         store.save(config)
+        indicator.powerProvider = { -10 }
         indicator.closeIfIdle()
         #expect(notch.isVisible)
+        #expect(notch.powerProvider?() == -10)
+        indicator.setState(.idle, config: config)
+        #expect(notch.powerProvider?() == -160)
     }
 
     @Test("Compositor sweep offsets its endpoints to preserve a visible segment")

@@ -288,7 +288,10 @@ final class FloatingIndicatorController: NSObject {
         hoverExitWorkItem?.cancel()
         isHovered = false
         meetingTranscriptPanel.hide()
+        // The notch's waveform reads the same level provider the pill used.
+        let provider = state == .idle ? nil : powerProvider
         stopWaveformAnimation()
+        powerProvider = provider
         panel?.orderOut(nil)
     }
 

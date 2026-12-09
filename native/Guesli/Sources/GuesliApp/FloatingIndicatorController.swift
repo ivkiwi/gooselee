@@ -155,6 +155,10 @@ private final class HoverIndicatorView: NSView {
 
 @MainActor
 final class FloatingIndicatorController: NSObject {
+    private let notchIndicator: NotchIndicatorController
+    /// Set when a recording notch could not be shown on the current desktop.
+    private var recordingUsesFloatingFallback = false
+    private var lastLoadedConfig: AppConfig?
     private var panel: NSPanel?
     private var contentView: HoverIndicatorView?
     private var iconLabel: NSTextField?
@@ -186,6 +190,7 @@ final class FloatingIndicatorController: NSObject {
     var onPositionSaved: ((CGPoint) -> Void)?
     var onOpenMeetingNotes: (() -> Void)?
     var onAddMeetingBookmark: (() -> Void)?
+    var onOpenHome: (() -> Void)?
     var isToggleDictation = false
     private var isVoiceCommand = false
     private var stopLayer: CALayer?
@@ -213,16 +218,129 @@ final class FloatingIndicatorController: NSObject {
         case waiting
     }
 
-    init(configStore: ConfigStore, pointerLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation }) {
+    init(
+        configStore: ConfigStore,
+        pointerLocation: @escaping () -> NSPoint = { NSEvent.mouseLocation },
+        notchIndicator: NotchIndicatorController? = nil
+    ) {
         self.configStore = configStore
         self.pointerLocation = pointerLocation
+        self.notchIndicator = notchIndicator ?? NotchIndicatorController()
         super.init()
+        self.notchIndicator.onOpenHome = { [weak self] in self?.onOpenHome?() }
+        self.notchIndicator.onCancel = { [weak self] in self?.cancelNotchActivity() }
+        self.notchIndicator.onToggleMeetingPause = { [weak self] in
+            guard let self, self.isMeetingRecording, self.state == .recording else { return }
+            self.onToggleMeetingPause?()
+        }
+        self.notchIndicator.onStopMeeting = { [weak self] in
+            guard let self, self.isMeetingRecording, self.state == .recording else { return }
+            self.onStopMeeting?()
+        }
+        self.notchIndicator.onStopRecording = { [weak self] in
+            guard let self, self.state == .recording, self.isToggleDictation else { return }
+            self.onStopToggleDictation?()
+        }
+        self.notchIndicator.onRecordingPanelUnavailable = { [weak self] in
+            guard let self, self.state == .recording, let config = self.lastLoadedConfig else { return }
+            self.recordingUsesFloatingFallback = true
+            self.setState(.recording, config: config)
+        }
+        self.notchIndicator.powerProvider = { [weak self] in self?.powerProvider?() ?? -160 }
+        NotificationCenter.default.addObserver(self, selector: #selector(displayConfigurationChanged),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(activeSpaceChanged),
+            name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+    }
+
+    @objc private func displayConfigurationChanged() {
+        guard let config = lastLoadedConfig, config.indicatorAnchor == .notch else { return }
+        if notchIndicator.refreshStatusPlacement(on: NSScreen.main) { return }
+        guard !isShowingLoading else { return }
+        notchIndicator.cancelRecordingPanelCheck()
+        recordingUsesFloatingFallback = false
+        setState(state, config: config)
+    }
+
+    @objc private func activeSpaceChanged() {
+        guard state == .recording, let config = lastLoadedConfig, config.indicatorAnchor == .notch else { return }
+        notchIndicator.cancelRecordingPanelCheck()
+        recordingUsesFloatingFallback = false
+        setState(state, config: config)
+    }
+
+    /// Brief outline sweep after a successful dictation paste in notch mode.
+    func showDictationCompletion() {
+        guard state == .idle else { return }
+        notchIndicator.showCompletion()
+    }
+
+    func cancelNotchActivity() {
+        guard state != .idle else { return }
+        if isMeetingRecording {
+            onDiscardMeeting?()
+        } else {
+            onCancelToggleDictation?()
+        }
+    }
+
+    private func prepareForNotchPresentation() {
+        hoverExitWorkItem?.cancel()
+        isHovered = false
+        meetingTranscriptPanel.hide()
+        // The notch's waveform reads the same level provider the pill used.
+        let provider = state == .idle ? nil : powerProvider
+        stopWaveformAnimation()
+        powerProvider = provider
+        panel?.orderOut(nil)
+    }
+
+    private static func idleIndicatorIcon(config: AppConfig) -> NSImage {
+        let fallback = NSImage(systemSymbolName: "waveform.badge.microphone", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)) ?? NSImage()
+        fallback.isTemplate = true
+        return MenuBarIconRenderer.make(choice: config.menuBarIcon) ?? fallback
+    }
+
+    /// Returns true when the notch owns presentation for this state (shown or intentionally hidden).
+    private func presentInNotch(_ state: DictationState, config: AppConfig) -> Bool {
+        guard config.indicatorAnchor == .notch, !recordingUsesFloatingFallback,
+              let screen = NSScreen.main else { return false }
+        let title: String
+        switch state {
+        case .idle: title = "GooseLee"
+        case .preparing: title = String(localized: "Preparing")
+        case .recording:
+            title = isMeetingRecordingPaused ? String(localized: "Paused")
+                : (isMeetingRecording ? String(localized: "Meeting") : String(localized: "Listening"))
+        case .transcribing: title = transcribingTitle
+        }
+        let detail = state == .idle
+            ? String(format: String(localized: "Dictation · %@"), config.dictationHotkey.label) : title
+        return notchIndicator.show(on: screen, title: title, detail: detail,
+            recording: state == .recording, paused: isMeetingRecordingPaused, meeting: isMeetingRecording,
+            handsFree: isToggleDictation || isMeetingRecording, active: state != .idle,
+            cancellable: state != .transcribing,
+            icon: Self.idleIndicatorIcon(config: config),
+            accent: RecordingIndicatorPalette.accent(hex: config.recordingColorHex))
+    }
+
+    private func showNotchStatus(_ kind: NotchStatus, message: String, duration: TimeInterval? = nil) -> Bool {
+        let config = configStore.load()
+        guard config.indicatorAnchor == .notch, let screen = NSScreen.main,
+              notchIndicator.showStatus(on: screen, kind: kind, message: message,
+                  icon: Self.idleIndicatorIcon(config: config),
+                  accent: RecordingIndicatorPalette.accent(hex: config.recordingColorHex),
+                  duration: duration) else { return false }
+        lastLoadedConfig = config
+        prepareForNotchPresentation()
+        return true
     }
 
     var onStopToggleDictation: (() -> Void)?
 
     var currentFrame: NSRect? {
-        panel?.frame
+        notchIndicator.screenFrame ?? panel?.frame
     }
 
     private func positioningScreen() -> NSScreen? {
@@ -328,7 +446,7 @@ final class FloatingIndicatorController: NSObject {
     }
 
     func savePosition() {
-        guard let frame = panel?.frame else { return }
+        guard !notchIndicator.isVisible, let frame = panel?.frame else { return }
         let center = CGPoint(x: frame.midX, y: frame.midY)
         onPositionSaved?(center)
     }
@@ -423,6 +541,10 @@ final class FloatingIndicatorController: NSObject {
         let previousState = self.state
         let previousHover = isHovered
         self.state = state
+        lastLoadedConfig = config
+        if state != .recording {
+            recordingUsesFloatingFallback = false
+        }
         if state != .transcribing {
             transcribingTitle = String(localized: "Transcribing")
         }
@@ -433,7 +555,17 @@ final class FloatingIndicatorController: NSObject {
             hoverExitWorkItem?.cancel()
             isHovered = false
         }
-        if !config.showFloatingIndicator && state == .idle {
+        if !config.showFloatingIndicator && config.indicatorAnchor != .notch && state == .idle {
+            close()
+            return
+        }
+        if presentInNotch(state, config: config) {
+            prepareForNotchPresentation()
+            return
+        }
+        notchIndicator.hide()
+        if config.indicatorAnchor == .notch && state == .idle {
+            // The notch's floating fallback is activity-only too.
             close()
             return
         }
@@ -559,17 +691,19 @@ final class FloatingIndicatorController: NSObject {
     /// Refresh the idle icon to match the user's selected menu bar icon.
     func refreshIcon() {
         let config = configStore.load()
-        let fallback = NSImage(systemSymbolName: "waveform.badge.microphone", accessibilityDescription: nil)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)) ?? NSImage()
-        fallback.isTemplate = true
-        let newImage = MenuBarIconRenderer.make(choice: config.menuBarIcon) ?? fallback
+        let newImage = Self.idleIndicatorIcon(config: config)
         micIconView?.image = newImage
         micIconView?.contentTintColor = MenuBarIconRenderer.shouldApplyMonochromeTint(to: newImage) ? .white : nil
+        if config.indicatorAnchor == .notch, !isShowingLoading, notchIndicator.isVisible {
+            setState(state, config: config)
+        }
     }
 
     /// Flash a brief warning message on the indicator pill, then snap back to idle.
     func showWarning(_ message: String, icon: String = "⚡", duration: TimeInterval = 2.5) {
         guard state == .idle else { return }
+        if showNotchStatus(icon == "✓" ? .success : .warning, message: message, duration: duration) { return }
+        notchIndicator.hide()
         let config = configStore.load()
         if panel == nil { createPanel(config: config) }
         guard let panel, let contentView, let iconLabel, let textLabel else { return }
@@ -643,6 +777,11 @@ final class FloatingIndicatorController: NSObject {
     }
 
     func showLoading(_ message: String) {
+        if state == .idle, showNotchStatus(.loading, message: message) {
+            isShowingLoading = true
+            return
+        }
+        notchIndicator.hide()
         let config = configStore.load()
         if panel == nil { createPanel(config: config) }
         guard let panel, let contentView, let textLabel else { return }
@@ -741,14 +880,16 @@ final class FloatingIndicatorController: NSObject {
         isShowingLoading = false
         loadingSpinner?.stopAnimation(nil)
         loadingSpinner?.isHidden = true
-        // Only reset to idle if no dictation started during the warmup window
-        if state == .idle || state == .preparing {
+        // Only reset to idle if no dictation started during the warmup window,
+        // and never retire a newer notch notice.
+        if state == .idle || state == .preparing,
+           notchIndicator.status == nil || notchIndicator.status == .loading {
             setState(.idle, config: configStore.load())
         }
     }
 
     func setHovered(_ hovered: Bool) {
-        guard !isShowingLoading, !isDragging else { return }
+        guard !notchIndicator.isVisible, !isShowingLoading, !isDragging else { return }
         if state == .recording, isMeetingRecording {
             hoverExitWorkItem?.cancel()
             isHovered = hovered
@@ -792,10 +933,16 @@ final class FloatingIndicatorController: NSObject {
     }
 
     func closeIfIdle() {
-        if state == .idle, !isShowingLoading { close() }
+        if state == .idle {
+            if !isShowingLoading { close() }
+        } else {
+            // A hidden-at-rest indicator still follows style changes made mid-activity.
+            setState(state, config: configStore.load())
+        }
     }
 
     func close() {
+        notchIndicator.hide()
         stopWaveformAnimation()
         hoverExitWorkItem?.cancel()
         hoverExitWorkItem = nil
@@ -1228,7 +1375,8 @@ final class FloatingIndicatorController: NSObject {
         switch anchor {
         case .topLeading:
             return CGPoint(x: leadingX, y: topY)
-        case .topCenter:
+        case .topCenter, .notch:
+            // Notch's floating fallback sits at the top center.
             return CGPoint(x: centerX, y: topY)
         case .topTrailing:
             return CGPoint(x: trailingX, y: topY)

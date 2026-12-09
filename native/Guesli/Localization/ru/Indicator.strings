@@ -1,3 +1,28 @@
 // FloatingIndicatorController.swift
 "Transcribing" = "Расшифровка";
 "Hold %@ to dictate" = "Зажмите %@ и говорите";
+
+// NotchIndicatorController.swift
+"Working" = "В работе";
+"Notice" = "Внимание";
+"Open GooseLee" = "Открыть GooseLee";
+"Resume meeting" = "Продолжить встречу";
+"Pause meeting" = "Пауза встречи";
+"Discard meeting…" = "Удалить встречу…";
+"Discard meeting" = "Удалить встречу";
+"Cancel recording" = "Отменить запись";
+"Stop meeting recording" = "Остановить запись встречи";
+"Finish recording" = "Завершить запись";
+"Stop and save meeting" = "Остановить и сохранить встречу";
+"Cancel · Esc" = "Отмена · Esc";
+"Listening" = "Слушаю";
+"Dictation · %@" = "Диктовка · %@";
+
+// RecordingIndicatorStylePicker.swift
+"Classic" = "Классика";
+"Notch" = "Вырез";
+"A compact floating capsule." = "Компактная плавающая капсула.";
+"Activity around your camera notch." = "Активность вокруг выреза камеры.";
+"Selected" = "Выбрано";
+"Not selected" = "Не выбрано";
+"At rest" = "В покое";

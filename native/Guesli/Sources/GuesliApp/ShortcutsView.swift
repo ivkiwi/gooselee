@@ -11,6 +11,7 @@ struct ShortcutsView: View {
     @State private var dictationShortcutMessage: String?
     @State private var meetingRecordingShortcutMessage: String?
     @State private var meetingBookmarkShortcutMessage: String?
+    @State private var activationDelayResetRevision = 0
 
     var body: some View {
         ScrollView {
@@ -237,7 +238,8 @@ struct ShortcutsView: View {
                 .font(GuesliTheme.caption())
                 .foregroundStyle(GuesliTheme.textSecondary)
 
-            ActivationDelayField(value: HotkeyTriggerTiming.clampedMilliseconds(value), onCommit: onChange)
+            ActivationDelayField(value: HotkeyTriggerTiming.clampedMilliseconds(value),
+                                 resetRevision: activationDelayResetRevision, onCommit: onChange)
             .textFieldStyle(.plain)
             .font(.system(size: 13, weight: .semibold, design: .monospaced))
             .foregroundStyle(GuesliTheme.textPrimary)
@@ -333,6 +335,7 @@ struct ShortcutsView: View {
 
     private var resetButton: some View {
         Button {
+            activationDelayResetRevision += 1
             controller.resetShortcutDefaults()
             dictationShortcutMessage = nil
             meetingRecordingShortcutMessage = nil
@@ -446,6 +449,8 @@ struct ShortcutsView: View {
 /// only on Return or focus loss, not on every keystroke.
 private struct ActivationDelayField: View {
     let value: Int
+    /// Bumped by Reset to Defaults; a focused draft must not survive it.
+    let resetRevision: Int
     let onCommit: (Int) -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
@@ -460,6 +465,7 @@ private struct ActivationDelayField: View {
             .onChange(of: value, initial: true) { _, newValue in
                 if !focused { text = String(newValue) }
             }
+            .onChange(of: resetRevision) { _, _ in text = String(value) }
     }
 
     private func commit() {

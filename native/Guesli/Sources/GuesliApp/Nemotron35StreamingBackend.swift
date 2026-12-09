@@ -190,13 +190,8 @@ actor Nemotron35StreamingTranscriber: NemotronStreamingTranscribing {
         let start = CFAbsoluteTimeGetCurrent()
 
         var state = try makeStreamState()
-        var sampleOffset = 0
-
-        while sampleOffset < samples.count {
-            let chunkEnd = min(sampleOffset + config.chunkSamples, samples.count)
-            let chunk = Array(samples[sampleOffset..<chunkEnd])
+        for chunk in Self.fileChunks(samples: samples, chunkSamples: config.chunkSamples) {
             _ = try await transcribeChunk(samples: chunk, state: &state)
-            sampleOffset += config.chunkSamples
         }
 
         let text = nemotronDecodeTokens(
@@ -204,6 +199,18 @@ actor Nemotron35StreamingTranscriber: NemotronStreamingTranscribing {
             stripAngleBracketTags: config.stripAngleBracketTags, trim: true)
         let elapsed = CFAbsoluteTimeGetCurrent() - start
         return (text: text, processingTime: elapsed)
+    }
+
+    /// Full chunks with a zero-padded tail, then one silent chunk that flushes the
+    /// streaming encoder's lookahead so the final word is not dropped.
+    nonisolated static func fileChunks(samples: [Float], chunkSamples: Int) -> some Sequence<[Float]> {
+        // The extra start at samples.count yields the all-zero flush chunk.
+        let starts = samples.isEmpty ? [] : Array(stride(from: 0, to: samples.count, by: chunkSamples)) + [samples.count]
+        return starts.lazy.map { start in
+            var chunk = Array(samples[start..<min(start + chunkSamples, samples.count)])
+            chunk += repeatElement(Float(0), count: chunkSamples - chunk.count)
+            return chunk
+        }
     }
 
     func shutdown() {

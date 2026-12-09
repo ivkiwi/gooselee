@@ -371,8 +371,8 @@ struct MeetingNotificationControllerTests {
             index(of: "self.meetingMonitor.suppress", in: dismiss))
     }
 
-    @Test("Calendar auto-record starts provisionally and discards without join evidence")
-    func calendarAutoRecordDiscardsWithoutJoinEvidence() throws {
+    @Test("Calendar auto-record waits for join evidence before recording")
+    func calendarAutoRecordWaitsForJoinEvidence() throws {
         let source = try guesliControllerSource()
         let autoRecord = try sourceSection(
             in: source,
@@ -382,10 +382,14 @@ struct MeetingNotificationControllerTests {
 
         #expect(autoRecord.contains("meetingURL: meetingURL"))
         #expect(autoRecord.contains("calendarEventID: event.id"))
-        #expect(autoRecord.contains("scheduleCalendarAutoRecordConfirmation"))
         #expect(autoRecord.contains("PendingMeetingJoinRecordingPolicy.shouldStartRecording"))
-        #expect(autoRecord.contains("Self.calendarAutoRecordConfirmationTimeout"))
-        #expect(autoRecord.contains("self.discardMeetingRecording()"))
+        #expect(try index(of: "PendingMeetingJoinRecordingPolicy.shouldStartRecording", in: autoRecord) <
+            index(of: "beginPendingMeetingJoinRecording(", in: autoRecord))
+        #expect(try index(of: "beginPendingMeetingJoinRecording(", in: autoRecord) <
+            index(of: "startMeetingRecording(", in: autoRecord))
+        #expect(autoRecord.contains("presentation: .backgroundPill"))
+        #expect(autoRecord.contains("[calendar] auto-record waiting for join"))
+        #expect(!autoRecord.contains("discardMeetingRecording"))
         #expect(autoRecord.contains("[calendar] auto-record starting"))
         #expect(autoRecord.contains("onStartResolved: { [weak self] didStart in"))
         #expect(try index(of: "onStartResolved:", in: autoRecord) <
@@ -393,6 +397,34 @@ struct MeetingNotificationControllerTests {
         #expect(autoRecord.contains("showAutoRecordStartedNotification(event, notificationKey: key)"))
         #expect(autoRecord.contains("[calendar] auto-record started"))
         #expect(autoRecord.contains("self.autoRecordedCalendarEventIDs.remove(key)"))
+    }
+
+    @Test("Calendar join wait ends with auto-record and frees its event after a failed start")
+    func calendarJoinWaitLifecycle() throws {
+        let source = try guesliControllerSource()
+        let autoRecord = try sourceSection(
+            in: source,
+            from: "private func autoRecordEventIfNeeded",
+            to: "private func syncAutoRecordWakes"
+        )
+        #expect(autoRecord.contains("calendarAutoRecordKey: key"))
+
+        let cancelWakes = try sourceSection(
+            in: source,
+            from: "private func cancelAllAutoRecordWakes()",
+            to: "autoRecordTimers.values.forEach"
+        )
+        #expect(cancelWakes.contains("let key = pending.calendarAutoRecordKey"))
+        #expect(cancelWakes.contains("autoRecordedCalendarEventIDs.remove(key)"))
+        #expect(cancelWakes.contains("cancelPendingMeetingJoinRecording(id: pending.id)"))
+
+        let pendingStart = try sourceSection(
+            in: source,
+            from: "private func startPendingMeetingJoinRecordingIfReady",
+            to: "private func openMeetingURL"
+        )
+        #expect(pendingStart.contains("if !didStart, let autoRecordKey { self?.autoRecordedCalendarEventIDs.remove(autoRecordKey) }"))
+        #expect(pendingStart.contains("if let autoRecordKey { autoRecordedCalendarEventIDs.remove(autoRecordKey) }"))
     }
 
     @Test("Post-mode recording starts before model preload")

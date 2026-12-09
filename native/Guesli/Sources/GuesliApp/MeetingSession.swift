@@ -2361,7 +2361,8 @@ final class MeetingSession {
 
     private func rotateChunkOnQueue() {
         guard isRecording, !isPaused else { return }
-        appendFlushedStreamingMicOnQueue()
+        // A live file boundary leaves pending AEC frames for the next chunk.
+        // Pause and stop explicitly drain the stream before closing it.
         guard let chunkTiming = chunkTimingTracker.rotate(
             overlapSampleCount: liveChunkingConfiguration.overlapSampleCount
         ) else {

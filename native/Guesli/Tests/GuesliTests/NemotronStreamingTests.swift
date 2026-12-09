@@ -946,6 +946,21 @@ struct NemotronDictationModePolicyTests {
 struct Nemotron35StreamStateTests {
 
     @available(macOS 15, *)
+    @Test("file chunks pad the tail and end with one silent flush chunk")
+    func fileChunksFlushTail() {
+        let size = 35_840
+        #expect(Array(Nemotron35StreamingTranscriber.fileChunks(samples: [], chunkSamples: size)).isEmpty)
+
+        let short = [Float](repeating: 0.25, count: 16_000)
+        let shortChunks = Array(Nemotron35StreamingTranscriber.fileChunks(samples: short, chunkSamples: size))
+        #expect(shortChunks == [short + [Float](repeating: 0, count: size - 16_000), [Float](repeating: 0, count: size)])
+
+        let exact = [Float](repeating: 0.5, count: size)
+        let exactChunks = Array(Nemotron35StreamingTranscriber.fileChunks(samples: exact, chunkSamples: size))
+        #expect(exactChunks == [exact, [Float](repeating: 0, count: size)])
+    }
+
+    @available(macOS 15, *)
     @Test("makeStreamState uses the 3.5 multilingual cache shapes")
     func makeStreamStateShapes() async throws {
         let transcriber = Nemotron35StreamingTranscriber()

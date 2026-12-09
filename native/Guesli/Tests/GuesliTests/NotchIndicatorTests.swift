@@ -140,6 +140,26 @@ struct NotchIndicatorTests {
         #expect(cancellations == 3 && finishes == 0)
     }
 
+    @MainActor
+    @Test("Switching to Notch mid-recording applies even when the pill is hidden at rest")
+    func styleSwitchWhileRecording() throws {
+        _ = try #require(NSScreen.main)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = ConfigStore(supportURL: directory)
+        let notch = makeNotch()
+        let indicator = FloatingIndicatorController(configStore: store, notchIndicator: notch)
+        defer { indicator.close(); try? FileManager.default.removeItem(at: directory) }
+        var config = AppConfig()
+        config.showFloatingIndicator = false
+        store.save(config)
+        indicator.setState(.recording, config: config)
+        #expect(!notch.isVisible)
+        config.selectRecordingIndicatorStyle(.notch)
+        store.save(config)
+        indicator.closeIfIdle()
+        #expect(notch.isVisible)
+    }
+
     @Test("Compositor sweep offsets its endpoints to preserve a visible segment")
     func compositorSweepTiming() throws {
         let start = NotchCompletionTiming.sweep(keyPath: "strokeStart")

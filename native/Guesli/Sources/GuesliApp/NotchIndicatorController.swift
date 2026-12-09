@@ -137,6 +137,7 @@ final class NotchIndicatorController {
     private var paused = false
     private var meeting = false
     private var handsFree = false
+    private var cancellable = true
     private var activationID = 0
     private var completionID = 0
     private var dismissActivity: DispatchWorkItem?
@@ -235,8 +236,8 @@ final class NotchIndicatorController {
 
     @discardableResult
     func show(on screen: NSScreen, title: String, detail: String,
-              recording: Bool, paused: Bool, meeting: Bool, handsFree: Bool, active: Bool, icon: NSImage,
-              accent: NSColor, status: NotchStatus? = nil, statusMessage: String? = nil) -> Bool {
+              recording: Bool, paused: Bool, meeting: Bool, handsFree: Bool, active: Bool,
+              cancellable: Bool = true, icon: NSImage, accent: NSColor, status: NotchStatus? = nil, statusMessage: String? = nil) -> Bool {
         guard let geometry = resolveGeometry(screen) else { hide(); return false }
         if !recording { cancelRecordingPanelCheck() }
         self.status = status
@@ -265,6 +266,7 @@ final class NotchIndicatorController {
         self.paused = paused
         self.meeting = meeting
         self.handsFree = handsFree
+        self.cancellable = cancellable
         if panel == nil {
             panel = makePanel(frame: geometry.frame())
         }
@@ -411,6 +413,7 @@ final class NotchIndicatorController {
             completionID: completionID, handsFree: handsFree, accent: accent,
             title: title, detail: detail, recording: recording, paused: paused, meeting: meeting,
             icon: icon, outcome: outcome, isStatus: status != nil,
+            canCancel: cancellable || outcome != nil || status != nil,
             onCancel: { [weak self] in self?.cancelOrDismiss() },
             onToggleMeetingPause: { [weak self] in self?.onToggleMeetingPause?() },
             onStopMeeting: { [weak self] in self?.onStopMeeting?() },
@@ -482,6 +485,8 @@ private struct NotchIndicatorView: View {
     let icon: NSImage
     let outcome: NotchOutcome?
     let isStatus: Bool
+    /// Dictation processing cannot be cancelled, so the notch must not offer it.
+    let canCancel: Bool
     let onCancel: () -> Void
     let onToggleMeetingPause: () -> Void
     let onStopMeeting: () -> Void
@@ -578,7 +583,7 @@ private struct NotchIndicatorView: View {
                 Button(action: meeting ? onStopMeeting : onStopRecording) {
                     Image(systemName: "stop.fill")
                 }.accessibilityLabel(meeting ? "Stop meeting recording" : "Finish recording")
-            } else if active {
+            } else if active && canCancel {
                 Button(action: onCancel) {
                     Image(systemName: "xmark")
                 }.accessibilityLabel(outcome != nil || isStatus ? "Dismiss" : "Cancel")
@@ -665,18 +670,20 @@ private struct NotchIndicatorView: View {
                             .frame(width: 20, height: 22)
                     }.accessibilityLabel("Finish recording")
                 }
-                Button(action: onCancel) {
-                    Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
-                        .frame(width: 22, height: 22)
-                        .background {
-                            Circle().fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.06)],
-                                                         startPoint: .top, endPoint: .bottom))
-                        }
-                        .overlay { Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.5) }
-                        .contentShape(Circle())
+                if canCancel {
+                    Button(action: onCancel) {
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+                            .frame(width: 22, height: 22)
+                            .background {
+                                Circle().fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.06)],
+                                                             startPoint: .top, endPoint: .bottom))
+                            }
+                            .overlay { Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.5) }
+                            .contentShape(Circle())
+                    }
+                    .accessibilityLabel(outcome != nil || isStatus ? "Dismiss" : "Cancel")
+                    .help(outcome != nil || isStatus ? "Dismiss" : "Cancel · Esc")
                 }
-                .accessibilityLabel(outcome != nil || isStatus ? "Dismiss" : "Cancel")
-                .help(outcome != nil || isStatus ? "Dismiss" : "Cancel · Esc")
             }
         }
         .padding(.horizontal, 6)

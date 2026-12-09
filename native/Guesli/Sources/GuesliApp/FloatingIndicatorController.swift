@@ -317,6 +317,7 @@ final class FloatingIndicatorController: NSObject {
         return notchIndicator.show(on: screen, title: title, detail: detail,
             recording: state == .recording, paused: isMeetingRecordingPaused, meeting: isMeetingRecording,
             handsFree: isToggleDictation || isMeetingRecording, active: state != .idle,
+            cancellable: state != .transcribing,
             icon: Self.idleIndicatorIcon(config: config),
             accent: RecordingIndicatorPalette.accent(hex: config.recordingColorHex))
     }
@@ -929,7 +930,12 @@ final class FloatingIndicatorController: NSObject {
     }
 
     func closeIfIdle() {
-        if state == .idle, !isShowingLoading { close() }
+        if state == .idle {
+            if !isShowingLoading { close() }
+        } else {
+            // A hidden-at-rest indicator still follows style changes made mid-activity.
+            setState(state, config: configStore.load())
+        }
     }
 
     func close() {

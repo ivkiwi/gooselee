@@ -1138,57 +1138,70 @@ struct SettingsView: View {
 
     private var appearanceSettingsPane: some View {
         VStack(alignment: .leading, spacing: GuesliTheme.spacing24) {
-            settingsSection("Floating Indicator") {
-                settingsRow("Show floating indicator") {
-                    settingsSwitch(isOn: appState.config.showFloatingIndicator) { newValue in
-                        controller.updateConfig { $0.showFloatingIndicator = newValue }
-                        controller.refreshIndicatorVisibility()
-                    }
+            settingsSection("Recording indicator") {
+                RecordingIndicatorStylePicker(
+                    selection: appState.config.recordingIndicatorStyle,
+                    accent: Color(nsColor: RecordingIndicatorPalette.accent(hex: appState.config.recordingColorHex))
+                ) { style in
+                    controller.updateConfig { $0.selectRecordingIndicatorStyle(style) }
+                    controller.refreshIndicatorVisibility()
                 }
-                Divider().background(GuesliTheme.surfaceBorder)
-                settingsRow("Indicator position") {
-                    let isCustom = appState.config.indicatorAnchor == .custom
-                    let selection = isCustom ? customIndicatorPositionLabel : appState.config.indicatorAnchor.label
-                    let options = (isCustom ? [customIndicatorPositionLabel] : [])
-                        + IndicatorAnchor.allCases.filter { $0 != .custom }.map(\.label)
-                    settingsMenu(
-                        selection: selection,
-                        options: options
-                    ) { label in
-                        if label == customIndicatorPositionLabel { return }
-                        guard let anchor = IndicatorAnchor.allCases.first(where: { $0.label == label }) else { return }
-                        controller.updateConfig { $0.indicatorAnchor = anchor }
-                        controller.refreshIndicatorVisibility()
+                .padding(.bottom, 12)
+                if appState.config.recordingIndicatorStyle == .notch {
+                    settingsDescription("Appears during recording and processing, then disappears. Click the logo or status to open GooseLee.")
+                    settingsDescription("On displays without a notch, the same bar appears at the top center of the screen.")
+                } else {
+                    settingsRow("Show floating indicator") {
+                        settingsSwitch(isOn: appState.config.showFloatingIndicator) { newValue in
+                            controller.updateConfig { $0.showFloatingIndicator = newValue }
+                            controller.refreshIndicatorVisibility()
+                        }
                     }
-                }
-                Divider().background(GuesliTheme.surfaceBorder)
-                settingsRow("Indicator size") {
-                    settingsMenu(
-                        selection: appState.config.indicatorSize.label,
-                        options: IndicatorSize.allCases.map(\.label)
-                    ) { label in
-                        guard let size = IndicatorSize.allCases.first(where: { $0.label == label }) else { return }
-                        controller.updateConfig { $0.indicatorSize = size }
-                        controller.refreshIndicatorVisibility()
-                    }
-                }
-                if appState.config.indicatorAnchor.isDockPosition {
                     Divider().background(GuesliTheme.surfaceBorder)
-                    settingsRow("Dock gap") {
-                        Stepper(
-                            value: Binding(
-                                get: { min(max(appState.config.indicatorDockGap, 0), 200) },
-                                set: { newValue in
-                                    controller.updateConfig { $0.indicatorDockGap = newValue }
-                                    controller.refreshIndicatorVisibility()
-                                }
-                            ),
-                            in: 0...200
-                        ) {
-                            Text("\(appState.config.indicatorDockGap) px")
-                                .font(GuesliTheme.body())
-                                .foregroundStyle(GuesliTheme.textPrimary)
-                                .monospacedDigit()
+                    settingsRow("Indicator position") {
+                        let isCustom = appState.config.indicatorAnchor == .custom
+                        let selection = isCustom ? customIndicatorPositionLabel : appState.config.indicatorAnchor.label
+                        let options = (isCustom ? [customIndicatorPositionLabel] : [])
+                            + IndicatorAnchor.allCases.filter { $0 != .custom && $0 != .notch }.map(\.label)
+                        settingsMenu(
+                            selection: selection,
+                            options: options
+                        ) { label in
+                            if label == customIndicatorPositionLabel { return }
+                            guard let anchor = IndicatorAnchor.allCases.first(where: { $0.label == label }) else { return }
+                            controller.updateConfig { $0.indicatorAnchor = anchor }
+                            controller.refreshIndicatorVisibility()
+                        }
+                    }
+                    Divider().background(GuesliTheme.surfaceBorder)
+                    settingsRow("Indicator size") {
+                        settingsMenu(
+                            selection: appState.config.indicatorSize.label,
+                            options: IndicatorSize.allCases.map(\.label)
+                        ) { label in
+                            guard let size = IndicatorSize.allCases.first(where: { $0.label == label }) else { return }
+                            controller.updateConfig { $0.indicatorSize = size }
+                            controller.refreshIndicatorVisibility()
+                        }
+                    }
+                    if appState.config.indicatorAnchor.isDockPosition {
+                        Divider().background(GuesliTheme.surfaceBorder)
+                        settingsRow("Dock gap") {
+                            Stepper(
+                                value: Binding(
+                                    get: { min(max(appState.config.indicatorDockGap, 0), 200) },
+                                    set: { newValue in
+                                        controller.updateConfig { $0.indicatorDockGap = newValue }
+                                        controller.refreshIndicatorVisibility()
+                                    }
+                                ),
+                                in: 0...200
+                            ) {
+                                Text("\(appState.config.indicatorDockGap) px")
+                                    .font(GuesliTheme.body())
+                                    .foregroundStyle(GuesliTheme.textPrimary)
+                                    .monospacedDigit()
+                            }
                         }
                     }
                 }

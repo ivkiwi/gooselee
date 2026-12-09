@@ -734,6 +734,7 @@ public final class GuesliController: NSObject {
             self.showMeetingDocument(id: meetingID)
         }
         indicator.onAddMeetingBookmark = { [weak self] in self?.addMeetingBookmark() }
+        indicator.onOpenHome = { [weak self] in self?.openHistoryWindow() }
         indicator.onStopToggleDictation = { [weak self] in
             guard let self else { return }
             if self.hotkeyMonitor.isToggleRecording {
@@ -8900,10 +8901,12 @@ public final class GuesliController: NSObject {
                     self.statusBarController?.refresh()
                     self.historyWindowController?.reload()
                     self.syncAppState()
+                    var didPaste = false
                     if commandTargetChanged {
                         self.copyToClipboard(text)
                         self.indicator.showWarning(String(localized: "Selection changed — result in clipboard (⌘V)"), duration: 4)
                     } else if outputMode != .voiceNote && savedText {
+                        didPaste = true
                         PasteController.paste(
                             text: text,
                             appendDictationSentenceSpace: !isCommand,
@@ -8928,6 +8931,7 @@ public final class GuesliController: NSObject {
                     }
                     self.resetDictationOutputMode()
                     self.setState(.idle)
+                    if didPaste { self.indicator.showDictationCompletion() }
                     self.meetingMonitor.resumeAfterCooldown()
                     self.syncDictationRecorderWarmup(intent: .postDictation(.transcriptionComplete))
                     if !savedText {
